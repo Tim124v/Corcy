@@ -9,6 +9,7 @@
 [![Next.js](https://img.shields.io/badge/Next.js-14-black?style=flat-square&logo=next.js)](https://nextjs.org/)
 [![React Native](https://img.shields.io/badge/React_Native-Expo-0ea5e9?style=flat-square&logo=expo)](https://expo.dev/)
 [![Live](https://img.shields.io/badge/Live-connexy--com--frontend.vercel.app-6366f1?style=flat-square)](https://connexy-com-frontend.vercel.app)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
 </div>
 
@@ -136,7 +137,7 @@ The project went through a **security audit** — 6 critical issues were found a
 
 ### Requirements
 - Node.js 18+
-- PostgreSQL
+- PostgreSQL (or Docker, see [Final Stage](#final-stage))
 
 ### Setup
 
@@ -287,6 +288,90 @@ Corsy.com/
 
 ---
 
+## Final Stage
+
+The repository now includes a local PostgreSQL stack, a backend Docker image, CI, and an MIT license.
+
+### 1. Start PostgreSQL with Docker
+
+```bash
+docker compose up -d
+```
+
+This starts PostgreSQL 16 on `localhost:5432` with:
+
+```env
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/corsy?schema=public
+```
+
+Copy the backend env file and keep that URL:
+
+```bash
+cp backend/.env.example backend/.env
+```
+
+Then apply migrations and run the apps as usual:
+
+```bash
+cd backend && npx prisma generate && npx prisma migrate deploy && cd ..
+npm run dev
+```
+
+Stop the database:
+
+```bash
+docker compose down
+```
+
+### 2. Run the backend in Docker
+
+Build the image from the repository root:
+
+```bash
+docker build -f backend/Dockerfile -t corsy-backend .
+```
+
+Start PostgreSQL, then the API container:
+
+```bash
+docker compose up -d
+docker run --rm -p 3001:3001 \
+  --env-file backend/.env \
+  -e DATABASE_URL=postgresql://postgres:postgres@host.docker.internal:5432/corsy?schema=public \
+  --add-host=host.docker.internal:host-gateway \
+  corsy-backend
+```
+
+On Linux, `host.docker.internal` is provided by `--add-host=host.docker.internal:host-gateway`.
+
+Health check: [http://localhost:3001/health](http://localhost:3001/health)
+
+### 3. Full stack with Compose
+
+PostgreSQL and the backend together:
+
+```bash
+cp backend/.env.example backend/.env
+docker compose --profile full up --build
+```
+
+The backend container waits for PostgreSQL, applies Prisma migrations, and listens on port `3001`. Run the frontend separately:
+
+```bash
+npm run dev:frontend
+```
+
+- Frontend: http://localhost:3000
+- Backend: http://localhost:3001
+
+### 4. CI and license
+
+GitHub Actions workflow `.github/workflows/ci.yml` installs dependencies, generates the Prisma client, applies migrations against PostgreSQL 16, and builds the backend and frontend.
+
+This project is licensed under the [MIT License](LICENSE).
+
+---
+
 <div align="center">
 Made with ❤️ · <a href="https://connexy-com-frontend.vercel.app">Live Demo</a>
 </div>
@@ -301,6 +386,7 @@ Made with ❤️ · <a href="https://connexy-com-frontend.vercel.app">Live Demo<
 [![Next.js](https://img.shields.io/badge/Next.js-14-black?style=flat-square&logo=next.js)](https://nextjs.org/)
 [![React Native](https://img.shields.io/badge/React_Native-Expo-0ea5e9?style=flat-square&logo=expo)](https://expo.dev/)
 [![Live](https://img.shields.io/badge/Live-connexy--com--frontend.vercel.app-6366f1?style=flat-square)](https://connexy-com-frontend.vercel.app)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
 </div>
 
@@ -428,7 +514,7 @@ Corsy — полноценный мессенджер с приглашения�
 
 ### Требования
 - Node.js 18+
-- PostgreSQL
+- PostgreSQL (или Docker, см. [Final Stage](#final-stage-1))
 
 ### Установка
 
@@ -576,6 +662,90 @@ Corsy.com/
     ├── lib/          # API client, e2e-crypto-mobile
     └── store/        # Auth store (SecureStore)
 ```
+
+---
+
+## Final Stage
+
+В репозиторий добавлены локальный PostgreSQL, Docker-образ backend, CI и лицензия MIT.
+
+### 1. PostgreSQL через Docker
+
+```bash
+docker compose up -d
+```
+
+Поднимается PostgreSQL 16 на `localhost:5432`:
+
+```env
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/corsy?schema=public
+```
+
+Скопируй env backend и оставь этот URL:
+
+```bash
+cp backend/.env.example backend/.env
+```
+
+Дальше миграции и обычный запуск:
+
+```bash
+cd backend && npx prisma generate && npx prisma migrate deploy && cd ..
+npm run dev
+```
+
+Остановить базу:
+
+```bash
+docker compose down
+```
+
+### 2. Backend в Docker
+
+Сборка образа из корня репозитория:
+
+```bash
+docker build -f backend/Dockerfile -t corsy-backend .
+```
+
+Сначала PostgreSQL, затем контейнер API:
+
+```bash
+docker compose up -d
+docker run --rm -p 3001:3001 \
+  --env-file backend/.env \
+  -e DATABASE_URL=postgresql://postgres:postgres@host.docker.internal:5432/corsy?schema=public \
+  --add-host=host.docker.internal:host-gateway \
+  corsy-backend
+```
+
+На Linux `host.docker.internal` задаётся флагом `--add-host=host.docker.internal:host-gateway`.
+
+Проверка: [http://localhost:3001/health](http://localhost:3001/health)
+
+### 3. Полный стек через Compose
+
+PostgreSQL и backend вместе:
+
+```bash
+cp backend/.env.example backend/.env
+docker compose --profile full up --build
+```
+
+Контейнер backend ждёт PostgreSQL, применяет миграции Prisma и слушает порт `3001`. Frontend запускается отдельно:
+
+```bash
+npm run dev:frontend
+```
+
+- Frontend: http://localhost:3000
+- Backend: http://localhost:3001
+
+### 4. CI и лицензия
+
+Workflow `.github/workflows/ci.yml` ставит зависимости, генерирует Prisma client, применяет миграции к PostgreSQL 16 и собирает backend и frontend.
+
+Проект распространяется по лицензии [MIT](LICENSE).
 
 ---
 
