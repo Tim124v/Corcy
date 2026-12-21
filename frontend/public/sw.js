@@ -86,7 +86,7 @@ self.addEventListener('push', (event) => {
   try {
     data = event.data.json();
   } catch {
-    data = { title: 'Connexy', body: event.data.text(), url: '/dashboard' };
+    data = { title: 'Corsy', body: event.data.text(), url: '/dashboard' };
   }
 
   const options = {
@@ -99,7 +99,7 @@ self.addEventListener('push', (event) => {
     tag: 'connexy-message',
   };
 
-  event.waitUntil(self.registration.showNotification(data.title || 'Connexy', options));
+  event.waitUntil(self.registration.showNotification(data.title || 'Corsy', options));
 });
 
 self.addEventListener('notificationclick', (event) => {

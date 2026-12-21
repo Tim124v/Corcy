@@ -68,6 +68,7 @@ export default function ProfilePage() {
   const [invites, setInvites] = useState<InviteItem[]>([]);
   const [messagesCount, setMessagesCount] = useState(0);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [plan, setPlan] = useState<string>(user?.plan ?? 'FREE');
   const [accountStatus, setAccountStatus] = useState<'online' | 'offline'>('online');
   const [showProfileEdit, setShowProfileEdit] = useState(false);
   /** Локальный черновик: data URL (новое фото), 'remove' (удалить), null (без изменений) */
@@ -91,15 +92,17 @@ export default function ProfilePage() {
     if (!accessToken) return;
 
     try {
-      const [me, roomsList, connectionsList, invitesList] = await Promise.all([
+      const [me, roomsList, connectionsList, invitesList, planInfo] = await Promise.all([
         api<UserProfile>('/users/me'),
         api<Room[]>('/rooms').catch(() => []),
         api<Connection[]>('/connections').catch(() => []),
         api<InviteItem[]>('/connections/invites').catch(() => []),
+        api<{ plan: string }>('/users/me/plan').catch(() => ({ plan: user?.plan ?? 'FREE' })),
       ]);
 
       setName(me.name ?? '');
       setUserProfile(me);
+      setPlan(planInfo.plan || 'FREE');
       setRooms(roomsList);
       setConnections(connectionsList);
       setInvites(invitesList);
@@ -228,7 +231,7 @@ export default function ProfilePage() {
         <div className="space-y-6">
           <div className="grid gap-6 xl:grid-cols-[1.4fr,0.78fr]">
             <ProfileHeader
-              user={user}
+              user={{ ...user, plan }}
               avatarUrl={profilePhoto}
               roomsCreated={rooms.length}
               members={participantsCount}

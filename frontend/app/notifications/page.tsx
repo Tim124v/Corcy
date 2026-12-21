@@ -80,8 +80,8 @@ export default function NotificationsPage() {
             </h2>
             <p className="mt-2 max-w-md text-sm leading-6 text-slate-500 dark:text-slate-400">
               {isEn
-                ? 'When new activity appears in Connexy, it will show up here.'
-                : 'Когда в Connexy появятся новые события, они будут отображаться здесь.'}
+                ? 'When new activity appears in Corsy, it will show up here.'
+                : 'Когда в Corsy появятся новые события, они будут отображаться здесь.'}
             </p>
           </div>
         ) : (

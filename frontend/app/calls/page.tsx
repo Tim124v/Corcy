@@ -6,6 +6,8 @@ import { useAuthStore } from '../../store/auth';
 import { useIncomingCallStore } from '../../store/incoming-call';
 import { useWebRTC } from '../../hooks/use-webrtc';
 import { getSocket } from '../../store/socket';
+import { useLanguage } from '../../components/language-provider';
+import Link from 'next/link';
 
 type CallState = 'idle' | 'outgoing' | 'incoming' | 'active' | 'ended';
 
@@ -13,6 +15,7 @@ function CallsPageInner() {
   const router = useRouter();
   const params = useSearchParams();
   const accessToken = useAuthStore((s) => s.accessToken);
+  const { language } = useLanguage();
 
   const peerId = params.get('peerId') ?? '';
   const peerName = params.get('peerName') ?? 'Собеседник';
@@ -80,7 +83,6 @@ function CallsPageInner() {
       return;
     }
     if (!peerId) {
-      router.replace('/dashboard');
       return;
     }
 
@@ -227,6 +229,37 @@ function CallsPageInner() {
     `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
   const initials = peerName.slice(0, 2).toUpperCase();
+
+  if (!peerId) {
+    return (
+      <main className="flex min-h-[70dvh] flex-col items-center justify-center px-6 text-center">
+        <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white/80 p-8 shadow-[0_18px_40px_-28px_rgba(15,23,42,0.45)] dark:border-white/10 dark:bg-slate-900/60">
+          <h1 className="text-2xl font-semibold text-slate-950 dark:text-white">
+            {language === 'en' ? 'No active call' : 'Нет активного звонка'}
+          </h1>
+          <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300">
+            {language === 'en'
+              ? 'Choose a contact and start a voice or video call from the conversation. This page opens automatically when a call is in progress.'
+              : 'Выберите контакт и начните голосовой или видеозвонок из диалога. Эта страница открывается сама, когда звонок уже идёт.'}
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/contacts"
+              className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-blue-500"
+            >
+              {language === 'en' ? 'Open contacts' : 'Открыть контакты'}
+            </Link>
+            <Link
+              href="/dashboard"
+              className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
+            >
+              {language === 'en' ? 'Back to chats' : 'К чатам'}
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-[#0a0f1e]">

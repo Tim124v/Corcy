@@ -24,9 +24,47 @@ type E2EKeys = {
 
 let inMemoryKeys: E2EKeys | null = null;
 const peerPublicKeyCache = new Map<string, Uint8Array | null>();
+const SESSION_KEYS = (userId: string) => `corsy-e2e-session:${userId}`;
+
+function persistUnlockedKeys(userId: string, keys: E2EKeys): void {
+  if (typeof window === 'undefined') return;
+  sessionStorage.setItem(
+    SESSION_KEYS(userId),
+    JSON.stringify({
+      publicKey: encodeBase64(keys.publicKey),
+      secretKey: encodeBase64(keys.secretKey),
+    }),
+  );
+}
+
+function clearPersistedUnlockedKeys(): void {
+  if (typeof window === 'undefined') return;
+  for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+    const key = sessionStorage.key(i);
+    if (key?.startsWith('corsy-e2e-session:')) sessionStorage.removeItem(key);
+  }
+}
 
 export function isE2EReady(): boolean {
   return inMemoryKeys !== null;
+}
+
+export function restoreE2ESession(userId: string): boolean {
+  if (inMemoryKeys) return true;
+  if (typeof window === 'undefined' || !userId) return false;
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEYS(userId));
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { publicKey?: string; secretKey?: string };
+    if (!parsed.publicKey || !parsed.secretKey) return false;
+    inMemoryKeys = {
+      publicKey: decodeBase64(parsed.publicKey),
+      secretKey: decodeBase64(parsed.secretKey),
+    };
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function initializeE2EKeys(userId: string, password: string): Promise<boolean> {
@@ -39,6 +77,7 @@ export async function initializeE2EKeys(userId: string, password: string): Promi
       const publicKey = loadLocalPublicKey(userId);
       if (secretKey && publicKey) {
         inMemoryKeys = { publicKey, secretKey };
+        persistUnlockedKeys(userId, inMemoryKeys);
         return true;
       }
     }
@@ -47,6 +86,7 @@ export async function initializeE2EKeys(userId: string, password: string): Promi
     const encPriv = encryptPrivateKey(keyPair.secretKey, masterKey);
     saveKeysLocally(userId, keyPair.publicKey, encPriv);
     inMemoryKeys = { publicKey: keyPair.publicKey, secretKey: keyPair.secretKey };
+    persistUnlockedKeys(userId, inMemoryKeys);
 
     await api('/users/me/e2e-key', {
       method: 'POST',
@@ -62,6 +102,7 @@ export async function initializeE2EKeys(userId: string, password: string): Promi
 export function clearE2ESession(): void {
   inMemoryKeys = null;
   peerPublicKeyCache.clear();
+  clearPersistedUnlockedKeys();
 }
 
 export function useE2E(userId: string | undefined) {

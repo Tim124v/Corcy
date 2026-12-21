@@ -14,7 +14,7 @@ import { useNotificationsStore, type NotificationType } from '../../store/notifi
 import { SecureInput } from '../../components/ui/SecureInput';
 import { Button } from '../../components/ui/Button';
 import { usePushNotifications } from '../../hooks/use-push-notifications';
-import { useE2E } from '../../hooks/use-e2e';
+import { restoreE2ESession, useE2E } from '../../hooks/use-e2e';
 
 type UserProfile = {
   name: string | null;
@@ -37,7 +37,7 @@ export default function SettingsPage() {
   const { permission: pushPermission, subscribed: pushSubscribed, subscribe: pushSubscribe, unsubscribe: pushUnsubscribe } =
     usePushNotifications();
   const { isE2EReady, resetKeys } = useE2E(user?.id);
-  const e2eActive = isE2EReady();
+  const [e2eActive, setE2eActive] = useState(false);
 
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
@@ -112,6 +112,15 @@ export default function SettingsPage() {
       .then((data) => setPlanInfo(data as typeof planInfo))
       .catch(() => {});
   }, [accessToken]);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setE2eActive(false);
+      return;
+    }
+    restoreE2ESession(user.id);
+    setE2eActive(isE2EReady());
+  }, [user?.id, isE2EReady]);
 
   const handleManageBilling = useCallback(async () => {
     try {
@@ -311,7 +320,11 @@ export default function SettingsPage() {
                         ? 'Generate new key pair? Old encrypted messages will become unreadable.'
                         : 'Сгенерировать новую пару ключей? Старые зашифрованные сообщения станут нечитаемыми.',
                     );
-                    if (ok) void resetKeys(pwd);
+                    if (ok) {
+                      void resetKeys(pwd).then((success) => {
+                        setE2eActive(success && isE2EReady());
+                      });
+                    }
                   }}
                   className="shrink-0 rounded-xl border border-slate-300 px-3 py-1.5 text-xs text-slate-600 transition hover:border-slate-400 dark:border-slate-600 dark:text-slate-400"
                 >

@@ -18,7 +18,7 @@ export default function OfflinePage() {
       </h1>
 
       <p className="mb-8 max-w-xs text-sm leading-relaxed text-slate-400">
-        Connexy требует интернет-соединения. Проверьте сеть и попробуйте снова.
+        Corsy требует интернет-соединения. Проверьте сеть и попробуйте снова.
       </p>
 
       <button
@@ -29,7 +29,7 @@ export default function OfflinePage() {
       </button>
 
       <p className="mt-8 text-xs text-slate-600">
-        connexy · private · secure
+        corsy · private · secure
       </p>
     </main>
   );
