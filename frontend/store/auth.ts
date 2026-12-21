@@ -9,8 +9,11 @@ export type User = {
   email: string;
   name: string | null;
   avatarUrl?: string | null;
+  username?: string | null;
   isAdmin?: boolean;
   isVerified?: boolean;
+  ghostMode?: boolean;
+  hideEmail?: boolean;
   plan?: Plan;
   planExpiresAt?: string | null;
 };

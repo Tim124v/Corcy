@@ -76,6 +76,18 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       client.data.userId = payload.sub;
 
+      const account = await this.prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: { isBlocked: true, ghostMode: true },
+      });
+      if (!account || account.isBlocked) {
+        client.disconnect();
+        return;
+      }
+      client.data.ghostMode = account.ghostMode;
+
+      const wasOffline = !this.userSockets.has(payload.sub) || this.userSockets.get(payload.sub)!.size === 0;
+
       // Добавляем сокет в map
       if (!this.userSockets.has(payload.sub)) {
         this.userSockets.set(payload.sub, new Set());
@@ -84,6 +96,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       // Присоединяем к личной комнате пользователя
       await client.join(`user:${payload.sub}`);
+
+      await this.emitPresenceInit(client, payload.sub);
+      if (wasOffline && !account.ghostMode) {
+        await this.broadcastPresence(payload.sub, true);
+      }
 
       // eslint-disable-next-line no-console
       console.log(`[WS] Connected: ${payload.sub} (${client.id})`);
@@ -102,9 +119,53 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         sockets.delete(client.id);
         if (sockets.size === 0) {
           this.userSockets.delete(userId);
+          if (!client.data?.ghostMode) {
+            void this.broadcastPresence(userId, false);
+          }
         }
       }
     }
+  }
+
+  private async contactIds(userId: string): Promise<string[]> {
+    const connections = await this.prisma.connection.findMany({
+      where: { OR: [{ userIdA: userId }, { userIdB: userId }] },
+      select: { userIdA: true, userIdB: true },
+    });
+    return connections.map((c) => (c.userIdA === userId ? c.userIdB : c.userIdA));
+  }
+
+  private async emitPresenceInit(client: Socket, userId: string) {
+    const ids = await this.contactIds(userId);
+    if (ids.length === 0) {
+      client.emit('presenceInit', { onlineIds: [] });
+      return;
+    }
+    const visible = await this.prisma.user.findMany({
+      where: { id: { in: ids }, ghostMode: false, isBlocked: false },
+      select: { id: true },
+    });
+    const onlineIds = visible.map((u) => u.id).filter((id) => this.isOnline(id));
+    client.emit('presenceInit', { onlineIds });
+  }
+
+  private async broadcastPresence(userId: string, online: boolean) {
+    const ids = await this.contactIds(userId);
+    for (const contactId of ids) {
+      this.server.to(`user:${contactId}`).emit('presenceUpdate', { userId, online });
+    }
+  }
+
+  async refreshGhostPresence(userId: string, ghostMode: boolean) {
+    const sockets = this.userSockets.get(userId);
+    if (sockets) {
+      for (const socketId of sockets) {
+        const socket = this.server.sockets.sockets.get(socketId);
+        if (socket) socket.data.ghostMode = ghostMode;
+      }
+    }
+    if (!this.isOnline(userId)) return;
+    await this.broadcastPresence(userId, !ghostMode);
   }
 
   // Присоединиться к комнате

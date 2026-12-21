@@ -18,6 +18,8 @@ type InviteItem = {
   expiresAt: string;
   usedAt: string | null;
   usedById: string | null;
+  usedCount?: number;
+  maxUses?: number;
   status: 'active' | 'expired' | 'used' | 'revoked';
   link: string | null;
 };
@@ -49,6 +51,8 @@ export default function InvitesPage() {
   const [filter, setFilter] = useState<InviteFilter>('active');
   const [historyOpen, setHistoryOpen] = useState(true);
   const [clearingHistory, setClearingHistory] = useState(false);
+  const [expiresHours, setExpiresHours] = useState(24);
+  const [maxUses, setMaxUses] = useState(1);
 
   const loadInvites = async () => {
     try {
@@ -106,7 +110,7 @@ export default function InvitesPage() {
     try {
       const result = await api<{ ok: boolean; link?: string }>('/connections/invite-link', {
         method: 'POST',
-        body: JSON.stringify({}),
+        body: JSON.stringify({ expiresHours, maxUses }),
       });
 
       if (result.link) {
@@ -142,7 +146,7 @@ export default function InvitesPage() {
     try {
       await api('/connections/invite', {
         method: 'POST',
-        body: JSON.stringify({ email: inviteEmail.trim() }),
+        body: JSON.stringify({ email: inviteEmail.trim(), expiresHours, maxUses }),
       });
       addNotification({
         type: 'invite',
@@ -250,6 +254,33 @@ export default function InvitesPage() {
             </div>
 
             <div className="space-y-4">
+              <div className="app-soft-panel grid gap-3 rounded-[20px] p-4 sm:grid-cols-2">
+                <label className="text-xs text-slate-500 dark:text-slate-400">
+                  {isEn ? 'Expires in' : 'Срок действия'}
+                  <select
+                    value={expiresHours}
+                    onChange={(e) => setExpiresHours(Number(e.target.value))}
+                    className="app-input mt-1 rounded-xl px-3 py-2 text-sm outline-none"
+                  >
+                    <option value={1}>{isEn ? '1 hour' : '1 час'}</option>
+                    <option value={24}>{isEn ? '24 hours' : '24 часа'}</option>
+                    <option value={168}>{isEn ? '7 days' : '7 дней'}</option>
+                    <option value={720}>{isEn ? '30 days' : '30 дней'}</option>
+                  </select>
+                </label>
+                <label className="text-xs text-slate-500 dark:text-slate-400">
+                  {isEn ? 'Max uses' : 'Лимит использований'}
+                  <select
+                    value={maxUses}
+                    onChange={(e) => setMaxUses(Number(e.target.value))}
+                    className="app-input mt-1 rounded-xl px-3 py-2 text-sm outline-none"
+                  >
+                    <option value={1}>{isEn ? 'One-time' : 'Одноразовая'}</option>
+                    <option value={5}>5</option>
+                    <option value={10}>10</option>
+                  </select>
+                </label>
+              </div>
               <Button
                 type="button"
                 onClick={() => void createInviteLink()}
@@ -449,6 +480,9 @@ export default function InvitesPage() {
                             </span>
                             <span>
                               {isEn ? 'Expires' : 'Истекает'}: {formatDateTime(invite.expiresAt, language)}
+                            </span>
+                            <span>
+                              {isEn ? 'Uses' : 'Использования'}: {invite.usedCount ?? 0}/{invite.maxUses ?? 1}
                             </span>
                           </div>
 

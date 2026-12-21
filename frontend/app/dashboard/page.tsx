@@ -17,6 +17,8 @@ import { useE2E } from '../../hooks/use-e2e';
 import { isE2EMessage } from '../../lib/e2e-crypto';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Button } from '../../components/ui/Button';
+import { Home, Lock, Send, Users } from 'lucide-react';
+import { contactLabel, contactSubtitle } from '../../lib/identity';
 import { MessageStatus } from '../../components/chat/MessageStatus';
 import { usePresenceStore } from '../../store/presence';
 import type {
@@ -249,7 +251,7 @@ function DashboardInner() {
   }, [showAttach]);
 
   const selectedName = useMemo(
-    () => (selectedRoom ? selectedRoom.name : selected?.user.name || selected?.user.email || ''),
+    () => (selectedRoom ? selectedRoom.name : selected ? contactLabel(selected.user) : ''),
     [selected, selectedRoom],
   );
   const isEn = language === 'en';
@@ -260,7 +262,10 @@ function DashboardInner() {
     if (!search.trim()) return connections;
     const q = search.toLowerCase();
     return connections.filter(
-      (c) => c.user.email.toLowerCase().includes(q) || (c.user.name || '').toLowerCase().includes(q),
+      (c) =>
+        (c.user.email || '').toLowerCase().includes(q) ||
+        (c.user.name || '').toLowerCase().includes(q) ||
+        (c.user.username || '').toLowerCase().includes(q),
     );
   }, [connections, search]);
 
@@ -601,7 +606,7 @@ function DashboardInner() {
             // Показываем уведомление только если сообщение свежее (до 25 сек)
             if (messageAge < 25000) {
               const sender = connections.find((c) => c.user.id === peerId);
-              const senderName = sender?.user.name || sender?.user.email || 'Новое сообщение';
+              const senderName = sender ? contactLabel(sender.user, 'Новое сообщение') : 'Новое сообщение';
               showNotification('Corsy', {
                 body: `${senderName} написал вам`,
                 tag: `direct-${peerId}`,
@@ -1322,7 +1327,28 @@ function DashboardInner() {
                   {loading ? (
                     <p className="px-1 py-2 text-sm text-slate-400">{isEn ? 'Loading...' : 'Загрузка...'}</p>
                   ) : filteredConnections.length === 0 ? (
-                    <p className="px-1 py-2 text-sm text-slate-400">{isEn ? 'No contacts yet.' : 'Контактов пока нет.'}</p>
+                    <div className="app-empty-state rounded-2xl">
+                      <EmptyState
+                        icon={<Users className="h-7 w-7" />}
+                        title={isEn ? 'No private chats yet' : 'Пока нет личных чатов'}
+                        description={
+                          isEn
+                            ? 'Invite someone you trust. Conversations stay inside your isolated circle.'
+                            : 'Пригласите человека, которому доверяете. Переписка остаётся внутри вашего закрытого круга.'
+                        }
+                        action={
+                          <div className="flex flex-col gap-2">
+                            <Button type="button" size="sm" onClick={() => router.push('/invites')}>
+                              <Send className="h-4 w-4" />
+                              {isEn ? 'Create invite' : 'Создать приглашение'}
+                            </Button>
+                            <Button type="button" size="sm" variant="secondary" onClick={() => router.push('/contacts')}>
+                              {isEn ? 'Open contacts' : 'Открыть контакты'}
+                            </Button>
+                          </div>
+                        }
+                      />
+                    </div>
                   ) : (
                     filteredConnections.slice(0, 6).map((c) => (
                       (() => {
@@ -1364,7 +1390,7 @@ function DashboardInner() {
                               </div>
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-2">
-                                  <div className="truncate text-[15px] font-semibold text-slate-900 dark:text-white">{c.user.name || c.user.email}</div>
+                                  <div className="truncate text-[15px] font-semibold text-slate-900 dark:text-white">{contactLabel(c.user)}</div>
                                   {(() => {
                                     const count = unreadDirectCount[c.user.id] ?? 0;
                                     return count > 0 ? (
@@ -1374,7 +1400,7 @@ function DashboardInner() {
                                     ) : null;
                                   })()}
                                 </div>
-                                <div className={`truncate text-[13px] ${isUnread ? 'text-blue-700 dark:text-blue-200/90' : 'text-slate-500 dark:text-slate-300/80'}`}>{c.user.email}</div>
+                                <div className={`truncate text-[13px] ${isUnread ? 'text-blue-700 dark:text-blue-200/90' : 'text-slate-500 dark:text-slate-300/80'}`}>{contactSubtitle(c.user, isEn ? 'Email hidden' : 'Email скрыт')}</div>
                               </div>
                               <div className={`shrink-0 text-[12px] ${isUnread ? 'text-blue-700 dark:text-blue-200/90' : 'text-slate-500 dark:text-slate-400/70'}`}>
                                 {isUnread ? (isEn ? 'New' : 'Новое') : formatRelativeTime(undefined, now, isEn)}
@@ -1476,7 +1502,22 @@ function DashboardInner() {
                   <span>{isEn ? 'Rooms' : 'Комнаты'}</span>
                 </div>
                 {rooms.length === 0 ? (
-                  <p className="px-1 py-2 text-sm text-slate-400">{isEn ? 'No rooms yet.' : 'Комнат пока нет.'}</p>
+                  <div className="app-empty-state rounded-2xl">
+                    <EmptyState
+                      icon={<Home className="h-7 w-7" />}
+                      title={isEn ? 'No rooms yet' : 'Пока нет комнат'}
+                      description={
+                        isEn
+                          ? 'Create a password-protected room and share the code only with people you choose.'
+                          : 'Создайте комнату с паролем и передайте код только тем, кого выберете сами.'
+                      }
+                      action={
+                        <Button type="button" size="sm" onClick={() => router.push('/rooms')}>
+                          {isEn ? 'Create a room' : 'Создать комнату'}
+                        </Button>
+                      }
+                    />
+                  </div>
                 ) : (
                   <div className="space-y-2.5">
                     {rooms.map((r) => (
@@ -2521,27 +2562,33 @@ function DashboardInner() {
                     'radial-gradient(1px 1px at 12% 18%, rgba(255,255,255,0.12), transparent 55%), radial-gradient(1px 1px at 74% 26%, rgba(255,255,255,0.12), transparent 55%), radial-gradient(1px 1px at 38% 72%, rgba(255,255,255,0.08), transparent 55%), radial-gradient(1px 1px at 82% 82%, rgba(255,255,255,0.08), transparent 55%)',
                 }}
               />
-              <div className={`relative mx-auto flex w-full max-w-[440px] flex-col items-center justify-center rounded-[32px] px-10 py-20 text-center ${
+              <div className={`relative mx-auto flex w-full max-w-[440px] flex-col items-center justify-center rounded-[32px] px-4 py-16 text-center ${
                 isDarkTheme
                   ? 'bg-transparent shadow-none'
                   : 'bg-white/44 shadow-[0_18px_40px_-34px_rgba(148,163,184,0.18)]'
               }`}>
                 <div className="app-empty-state w-full rounded-[24px]">
                   <EmptyState
-                    icon="💬"
-                    title={isEn ? 'Select a conversation' : 'Выберите диалог'}
+                    icon={<Lock className="h-7 w-7" />}
+                    title={isEn ? 'Select a private conversation' : 'Выберите закрытый диалог'}
                     description={
                       isEn
-                        ? 'Open contacts or rooms to start messaging.'
-                        : 'Откройте контакты или комнаты, чтобы начать переписку.'
+                        ? 'Open a contact or a password-protected room. Messages stay encrypted on your device.'
+                        : 'Откройте контакт или комнату с паролем. Сообщения шифруются на вашем устройстве.'
                     }
                     action={
-                      <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-                        <Button type="button" onClick={() => router.push('/contacts')} className="rounded-full px-8">
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <Button type="button" size="sm" onClick={() => router.push('/contacts')} className="rounded-full px-4">
+                          <Users className="h-4 w-4" />
                           {isEn ? 'Contacts' : 'Контакты'}
                         </Button>
-                        <Button type="button" variant="secondary" onClick={() => router.push('/rooms')} className="rounded-full px-8">
+                        <Button type="button" size="sm" variant="secondary" onClick={() => router.push('/rooms')} className="rounded-full px-4">
+                          <Home className="h-4 w-4" />
                           {isEn ? 'Rooms' : 'Комнаты'}
+                        </Button>
+                        <Button type="button" size="sm" variant="secondary" onClick={() => router.push('/invites')} className="rounded-full px-4">
+                          <Send className="h-4 w-4" />
+                          {isEn ? 'Invite' : 'Пригласить'}
                         </Button>
                       </div>
                     }

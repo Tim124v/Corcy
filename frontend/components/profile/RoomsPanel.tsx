@@ -5,6 +5,7 @@ import { useLanguage } from '../language-provider';
 import { SecureInput } from '../ui/SecureInput';
 import { EmptyState } from '../ui/EmptyState';
 import { Button } from '../ui/Button';
+import { Home, Plus } from 'lucide-react';
 
 type Room = {
   id: string;
@@ -140,12 +141,18 @@ export function RoomsPanel({
         {rooms.length === 0 && (
           <li className="app-empty-state rounded-xl">
             <EmptyState
-              icon="🏠"
+              icon={<Home className="h-7 w-7" />}
               title={language === 'en' ? 'No rooms yet' : 'Пока нет комнат'}
               description={
                 language === 'en'
-                  ? 'Create a room and invite participants to start chatting.'
-                  : 'Создайте комнату и пригласите участников, чтобы начать общение.'
+                  ? 'Create a password-protected room, then share the code only with people you trust.'
+                  : 'Создайте комнату с паролем и передайте код только тем, кому доверяете.'
+              }
+              action={
+                <Button type="button" onClick={() => setShowCreateForm(true)}>
+                  <Plus className="h-4 w-4" />
+                  {language === 'en' ? 'Create room' : 'Создать комнату'}
+                </Button>
               }
             />
           </li>

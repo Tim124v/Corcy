@@ -21,6 +21,7 @@ import { memoryStorage } from 'multer';
 import { UploadService } from '../messages/upload.service.js';
 import { PushService } from '../auth/push.service.js';
 import { PlanGuardService } from '../common/plan-guard.service.js';
+import { ChatGateway } from '../chat/chat.gateway.js';
 
 const AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 
@@ -32,6 +33,7 @@ export class UsersController {
     private readonly uploadService: UploadService,
     private readonly push: PushService,
     private readonly planGuard: PlanGuardService,
+    private readonly chat: ChatGateway,
   ) {}
 
   @Get('me/security-log')
@@ -45,8 +47,23 @@ export class UsersController {
   }
 
   @Patch('me')
-  async updateMe(@ReqUser() user: { id: string }, @Body() body: { name?: string; avatarUrl?: string | null }) {
+  async updateMe(
+    @ReqUser() user: { id: string },
+    @Body() body: { name?: string; avatarUrl?: string | null; username?: string | null },
+  ) {
     return this.users.updateMe(user.id, body);
+  }
+
+  @Patch('me/privacy')
+  async updatePrivacy(
+    @ReqUser() user: { id: string },
+    @Body() body: { ghostMode?: boolean; hideEmail?: boolean; username?: string | null },
+  ) {
+    const updated = await this.users.updatePrivacy(user.id, body);
+    if (typeof body.ghostMode === 'boolean') {
+      await this.chat.refreshGhostPresence(user.id, updated.ghostMode);
+    }
+    return updated;
   }
 
   @Patch('me/password')

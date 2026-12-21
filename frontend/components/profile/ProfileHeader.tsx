@@ -3,8 +3,10 @@
 import { useLanguage } from '../language-provider';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
+import { contactHandle } from '../../lib/identity';
+import { ShieldCheck } from 'lucide-react';
 
-type User = { id: string; email: string; name: string | null; plan?: string | null };
+type User = { id: string; email: string; name: string | null; username?: string | null; hideEmail?: boolean; plan?: string | null };
 
 function planBadgeLabel(plan: string | null | undefined, language: string): string {
   const normalized = (plan || 'FREE').toUpperCase();
@@ -63,6 +65,7 @@ type ProfileHeaderProps = {
   roomsCreated: number;
   members?: number;
   messagesSent?: number;
+  e2eActive?: boolean;
   onEditProfile?: () => void;
   onSettingsClick?: () => void;
   onShareClick?: () => void;
@@ -74,12 +77,13 @@ export function ProfileHeader({
   roomsCreated = 0,
   members = 0,
   messagesSent = 0,
+  e2eActive = false,
   onEditProfile,
   onSettingsClick,
   onShareClick,
 }: ProfileHeaderProps) {
   const displayName = user.name?.trim() || 'Без имени';
-  const handle = user.email.replace(/@.*$/, '') || 'user';
+  const handle = contactHandle(user);
   const { language } = useLanguage();
   return (
     <header className="relative overflow-hidden rounded-[28px] border border-slate-200 bg-[radial-gradient(circle_at_top_left,rgba(59,130,246,0.12),transparent_26%),linear-gradient(180deg,rgba(255,255,255,0.98),rgba(241,245,249,0.94))] p-6 shadow-[0_28px_90px_-40px_rgba(148,163,184,0.55)] dark:border-slate-700/60 dark:bg-[radial-gradient(circle_at_top_left,rgba(59,130,246,0.22),transparent_26%),linear-gradient(180deg,rgba(15,23,42,0.98),rgba(2,6,23,0.94))] dark:shadow-[0_28px_90px_-40px_rgba(15,23,42,0.95)] md:p-7">
@@ -107,11 +111,21 @@ export function ProfileHeader({
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="truncate text-3xl font-semibold tracking-tight text-slate-950 dark:text-white">{displayName}</h1>
             <span className="shrink-0" aria-hidden><IconCheck /></span>
-            <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/80 px-3 py-1 text-xs font-medium text-slate-700 backdrop-blur dark:border-white/10 dark:bg-white/8 dark:text-slate-200">
+            <span className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-slate-900/80 px-3 py-1 text-xs font-semibold text-white backdrop-blur dark:border-white/15 dark:bg-slate-800 dark:text-white">
               <svg className="h-4 w-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 12h8m-8 0 2.5 2.5M8 12 10.5 9.5M4 7h16a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z" />
               </svg>
               {planBadgeLabel(user.plan, language)}
+            </span>
+            <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
+              e2eActive
+                ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
+                : 'border-amber-500/25 bg-amber-500/10 text-amber-300'
+            }`}>
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {e2eActive
+                ? language === 'en' ? 'E2E active' : 'E2E активно'
+                : language === 'en' ? 'E2E locked' : 'E2E закрыто'}
             </span>
           </div>
           <p className="mt-1 text-base text-slate-600 dark:text-slate-300">@{handle}.corsy</p>

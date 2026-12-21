@@ -1,6 +1,6 @@
 export type Connection = {
   id: string;
-  user: { id: string; email: string; name: string | null; avatarUrl?: string | null };
+  user: { id: string; email: string; name: string | null; username?: string | null; avatarUrl?: string | null };
 };
 
 export type Message = {

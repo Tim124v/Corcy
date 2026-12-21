@@ -390,6 +390,7 @@ export class AuthService {
         passwordHash: true,
         isVerified: true,
         totpEnabled: true,
+        isBlocked: true,
       },
     });
     if (!user || !(await verifyPassword(password, user.passwordHash))) {
@@ -404,6 +405,7 @@ export class AuthService {
     }
     if (!user.isVerified)
       return { ok: false, error: 'Please verify your email first. Check the code we sent you.' };
+    if (user.isBlocked) return { ok: false, error: 'This account is blocked' };
 
     if (user.totpEnabled) {
       const tempToken = TempToken.sign(user.id);

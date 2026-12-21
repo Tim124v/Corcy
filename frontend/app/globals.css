@@ -24,6 +24,20 @@ body {
     linear-gradient(180deg, #f3f6fb 0%, #edf2fb 50%, #f3f6fb 100%);
 }
 
+.app-grain {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  opacity: 0.045;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.9'/%3E%3C/svg%3E");
+}
+
+.dark .app-grain {
+  opacity: 0.08;
+}
+
 .app-page-bg {
   background:
     radial-gradient(circle at top left, rgba(59, 130, 246, 0.08), transparent 26%),
@@ -39,14 +53,16 @@ body {
 
 .app-shell-card {
   border: 1px solid rgba(148, 163, 184, 0.2);
-  background: linear-gradient(180deg, rgba(252, 253, 255, 0.96), rgba(235, 242, 250, 0.92));
+  background: linear-gradient(180deg, rgba(252, 253, 255, 0.86), rgba(235, 242, 250, 0.78));
   box-shadow: 0 22px 60px -42px rgba(148, 163, 184, 0.5);
+  backdrop-filter: blur(18px);
 }
 
 .dark .app-shell-card {
   border: 1px solid rgba(255, 255, 255, 0.1);
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.96), rgba(2, 6, 23, 0.92));
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.72), rgba(2, 6, 23, 0.62));
   box-shadow: 0 24px 70px -40px rgba(15, 23, 42, 0.95);
+  backdrop-filter: blur(18px);
 }
 
 .app-shell-muted {
@@ -138,14 +154,67 @@ body {
 
 .app-modal-card {
   border: 1px solid rgba(148, 163, 184, 0.22);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(241, 245, 249, 0.96));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(241, 245, 249, 0.88));
   box-shadow: 0 30px 90px -40px rgba(148, 163, 184, 0.58);
+  backdrop-filter: blur(22px);
 }
 
 .dark .app-modal-card {
   border: 1px solid rgba(255, 255, 255, 0.1);
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.98), rgba(2, 6, 23, 0.96));
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.86), rgba(2, 6, 23, 0.8));
   box-shadow: 0 30px 90px -40px rgba(0, 0, 0, 0.95);
+  backdrop-filter: blur(22px);
+}
+
+.app-fade-in {
+  animation: app-fade-up 420ms ease-out both;
+}
+
+.app-page-enter {
+  animation: app-fade-up 380ms ease-out both;
+}
+
+@keyframes app-fade-up {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.app-switch {
+  appearance: none;
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(148, 163, 184, 0.28);
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.app-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  transition: transform 160ms ease;
+}
+
+.app-switch:checked {
+  background: #4f46e5;
+  border-color: rgba(129, 140, 248, 0.8);
+}
+
+.app-switch:checked::after {
+  transform: translateX(18px);
 }
 
 .loader {
@@ -188,7 +257,9 @@ body {
 }
 
 .dark body {
-  background: linear-gradient(180deg, #0f172a 0%, #0b1120 100%);
+  background:
+    radial-gradient(circle at top left, rgba(59, 130, 246, 0.18), transparent 24%),
+    linear-gradient(180deg, #020617 0%, #020b1f 48%, #020617 100%);
 }
 .dark .bubble-left::after {
   background: #1f2937;
@@ -228,7 +299,9 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .landing-card {
+  .landing-card,
+  .app-fade-in,
+  .app-page-enter {
     animation: none;
     opacity: 1;
     transform: none;
