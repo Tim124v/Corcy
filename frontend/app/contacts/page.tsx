@@ -9,15 +9,17 @@ import { useLanguage } from '../../components/language-provider';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Button } from '../../components/ui/Button';
 import { Avatar } from '../../components/ui/Avatar';
+import { Send, UserPlus, Users } from 'lucide-react';
+import { contactLabel, contactSubtitle } from '../../lib/identity';
 
 type Connection = {
   id: string;
-  user: { id: string; email: string; name: string | null; avatarUrl?: string | null };
+  user: { id: string; email: string; name: string | null; username?: string | null; avatarUrl?: string | null };
 };
 
 type IncomingRequest = {
   id: string;
-  fromUser: { id: string; email: string; name: string | null; avatarUrl?: string | null };
+  fromUser: { id: string; email: string; name: string | null; username?: string | null; avatarUrl?: string | null };
   createdAt: string;
 };
 
@@ -75,8 +77,9 @@ export default function ContactsPage() {
 
     return connections.filter((connection) => {
       const name = connection.user.name?.toLowerCase() || '';
-      const email = connection.user.email.toLowerCase();
-      return name.includes(query) || email.includes(query);
+      const email = (connection.user.email || '').toLowerCase();
+      const username = (connection.user.username || '').toLowerCase();
+      return name.includes(query) || email.includes(query) || username.includes(query);
     });
   }, [connections, search]);
 
@@ -190,6 +193,7 @@ export default function ContactsPage() {
               <form onSubmit={addContactById} className="app-soft-panel rounded-[18px] px-4 py-3">
                 <div className="flex items-center gap-2">
                   <input
+                    id="add-contact-id"
                     value={addUserId}
                     onChange={(e) => setAddUserId(e.target.value)}
                     placeholder={isEn ? 'Add by user ID' : 'Добавить по ID пользователя'}
@@ -231,20 +235,20 @@ export default function ContactsPage() {
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={req.fromUser.avatarUrl}
-                          alt={req.fromUser.name || req.fromUser.email}
+                          alt={contactLabel(req.fromUser)}
                           className="h-12 w-12 rounded-full object-cover"
                         />
                       ) : (
                         <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-amber-500 to-orange-500 text-sm font-semibold text-white">
-                          {initials(req.fromUser.name, req.fromUser.email)}
+                          {initials(req.fromUser.name, req.fromUser.email || req.fromUser.username || undefined)}
                         </div>
                       )}
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-[15px] font-semibold text-slate-950 dark:text-white">
-                          {req.fromUser.name || req.fromUser.email}
+                          {contactLabel(req.fromUser)}
                         </div>
                         <div className="truncate text-[13px] text-slate-500 dark:text-slate-400">
-                          {req.fromUser.email}
+                          {contactSubtitle(req.fromUser, isEn ? 'Email hidden' : 'Email скрыт')}
                         </div>
                       </div>
                     </div>
@@ -277,21 +281,29 @@ export default function ContactsPage() {
           ) : filteredConnections.length === 0 ? (
             <div className="app-empty-state rounded-[24px]">
               <EmptyState
-                icon="👥"
-                title={isEn ? 'No contacts yet' : 'Контактов пока нет'}
+                icon={<Users className="h-7 w-7" />}
+                title={isEn ? 'Your circle is empty' : 'Ваш круг пока пуст'}
                 description={
                   isEn
-                    ? 'Create an invite link or send an invite by email to add someone.'
-                    : 'Создайте ссылку-приглашение или отправьте приглашение на email — и контакт появится здесь.'
+                    ? 'Corsy is invite-only. Create a one-time link or add someone by their private ID.'
+                    : 'Corsy работает только по приглашениям. Создайте одноразовую ссылку или добавьте человека по закрытому ID.'
                 }
                 action={
-                  <Button
-                    type="button"
-                    onClick={() => router.push('/invites')}
-                    className="rounded-full px-8"
-                  >
-                    {isEn ? 'Go to invites' : 'Перейти к приглашениям'}
-                  </Button>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Button type="button" onClick={() => router.push('/invites')} className="rounded-full px-6">
+                      <Send className="h-4 w-4" />
+                      {isEn ? 'Create invite' : 'Создать приглашение'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => document.getElementById('add-contact-id')?.focus()}
+                      className="rounded-full px-6"
+                    >
+                      <UserPlus className="h-4 w-4" />
+                      {isEn ? 'Add by ID' : 'Добавить по ID'}
+                    </Button>
+                  </div>
                 }
               />
             </div>
@@ -304,17 +316,17 @@ export default function ContactsPage() {
                 >
                   <div className="flex min-w-0 items-center gap-3 overflow-hidden">
                     <Avatar
-                      name={connection.user.name || connection.user.email}
+                      name={contactLabel(connection.user)}
                       src={connection.user.avatarUrl ?? null}
                       size="lg"
                       className="h-12 w-12 shrink-0"
                     />
                     <div className="min-w-0 flex-1 overflow-hidden">
                       <div className="max-w-full truncate text-[15px] font-semibold text-slate-950 dark:text-white">
-                        {connection.user.name || connection.user.email}
+                        {contactLabel(connection.user)}
                       </div>
                       <div className="max-w-full truncate text-[13px] text-slate-500 dark:text-slate-400">
-                        {connection.user.email}
+                        {contactSubtitle(connection.user, isEn ? 'Email hidden' : 'Email скрыт')}
                       </div>
                     </div>
                     <button

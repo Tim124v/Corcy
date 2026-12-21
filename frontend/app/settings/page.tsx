@@ -15,12 +15,28 @@ import { SecureInput } from '../../components/ui/SecureInput';
 import { Button } from '../../components/ui/Button';
 import { usePushNotifications } from '../../hooks/use-push-notifications';
 import { restoreE2ESession, useE2E } from '../../hooks/use-e2e';
+import { E2EStatusBanner } from '../../components/security/E2EStatusBanner';
+import { PrivacyPanel } from '../../components/profile/PrivacyPanel';
+import { KeyRound } from 'lucide-react';
 
 type UserProfile = {
   name: string | null;
   avatarUrl?: string | null;
   createdAt: string;
   isVerified: boolean;
+  totpEnabled?: boolean;
+  ghostMode?: boolean;
+  hideEmail?: boolean;
+  username?: string | null;
+};
+
+type SessionItem = {
+  id: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+  createdAt: string;
+  expiresAt: string;
+  current: boolean;
 };
 
 export default function SettingsPage() {
@@ -48,6 +64,17 @@ export default function SettingsPage() {
   const [passwordMessage, setPasswordMessage] = useState('');
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [isSessionsModalOpen, setIsSessionsModalOpen] = useState(false);
+  const [sessions, setSessions] = useState<SessionItem[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetError, setResetError] = useState('');
+  const [resettingKeys, setResettingKeys] = useState(false);
+  const [ghostMode, setGhostMode] = useState(Boolean(user?.ghostMode));
+  const [hideEmail, setHideEmail] = useState(Boolean(user?.hideEmail));
+  const [username, setUsername] = useState(user?.username ?? '');
+  const [privacySaving, setPrivacySaving] = useState(false);
   const [twoFaStep, setTwoFaStep] = useState<'idle' | 'setup' | 'backup' | 'disable'>('idle');
   const [twoFaQr, setTwoFaQr] = useState('');
   const [twoFaSecret, setTwoFaSecret] = useState('');
@@ -89,6 +116,10 @@ export default function SettingsPage() {
     try {
       const me = await api<UserProfile>('/users/me');
       setUserProfile(me);
+      if (typeof me.totpEnabled === 'boolean') setTwoFactorEnabled(me.totpEnabled);
+      setGhostMode(Boolean(me.ghostMode));
+      setHideEmail(Boolean(me.hideEmail));
+      setUsername(me.username ?? '');
     } catch {
       router.replace('/');
     }
@@ -121,6 +152,71 @@ export default function SettingsPage() {
     restoreE2ESession(user.id);
     setE2eActive(isE2EReady());
   }, [user?.id, isE2EReady]);
+
+  const loadSessions = useCallback(async () => {
+    setSessionsLoading(true);
+    try {
+      const data = await api<{ sessions: SessionItem[] }>('/auth/sessions');
+      setSessions(Array.isArray(data.sessions) ? data.sessions : []);
+    } catch {
+      setSessions([]);
+    } finally {
+      setSessionsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!accessToken) return;
+    void loadSessions();
+  }, [accessToken, loadSessions]);
+
+  const savePrivacy = async (patch: { ghostMode?: boolean; hideEmail?: boolean; username?: string | null }) => {
+    setPrivacySaving(true);
+    try {
+      const updated = await api<{ ghostMode: boolean; hideEmail: boolean; username: string | null }>('/users/me/privacy', {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      setGhostMode(updated.ghostMode);
+      setHideEmail(updated.hideEmail);
+      setUsername(updated.username ?? '');
+    } finally {
+      setPrivacySaving(false);
+    }
+  };
+
+  const revokeSession = async (sessionId: string) => {
+    setRevokingSessionId(sessionId);
+    try {
+      await api(`/auth/sessions/${sessionId}`, { method: 'DELETE' });
+      await loadSessions();
+    } finally {
+      setRevokingSessionId(null);
+    }
+  };
+
+  const revokeOtherSessions = async () => {
+    await api('/auth/sessions/revoke-others', { method: 'POST' });
+    await loadSessions();
+  };
+
+  const confirmResetKeys = async () => {
+    if (!resetPassword) return;
+    setResettingKeys(true);
+    setResetError('');
+    try {
+      const success = await resetKeys(resetPassword);
+      if (!success) {
+        setResetError(language === 'en' ? 'Could not reset keys. Check the password.' : 'Не удалось сбросить ключи. Проверьте пароль.');
+        return;
+      }
+      setE2eActive(isE2EReady());
+      setIsResetModalOpen(false);
+      setResetPassword('');
+    } finally {
+      setResettingKeys(false);
+    }
+  };
 
   const handleManageBilling = useCallback(async () => {
     try {
@@ -269,7 +365,7 @@ export default function SettingsPage() {
               isVerified={userProfile?.isVerified ?? false}
               twoFaEnabled={twoFactorEnabled}
               passwordSubtitle={passwordSubtitle}
-              sessionsCount={1}
+              sessionsCount={sessions.length || 1}
               onToggleTwoFactor={() => void handleToggleTwoFactor()}
               onPasswordClick={() => {
                 setPasswordMessage('');
@@ -278,58 +374,49 @@ export default function SettingsPage() {
               onSessionsClick={() => setIsSessionsModalOpen(true)}
             />
 
-            <div className="rounded-2xl border border-slate-200/60 bg-white/60 p-5 dark:border-slate-700/50 dark:bg-slate-900/60">
-              <h3 className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                🔐 {language === 'en' ? 'End-to-End encryption' : 'End-to-End шифрование'}
-              </h3>
-              <p className="mb-4 text-xs text-slate-500 dark:text-slate-400">
-                {language === 'en'
-                  ? 'Messages are encrypted on your device. The server cannot read them. Keys are stored locally — losing keys means losing access to encrypted messages.'
-                  : 'Сообщения шифруются на вашем устройстве. Сервер не может их прочитать. Ключи хранятся локально — потеря ключей означает потерю доступа к зашифрованным сообщениям.'}
-              </p>
-              <div className="flex items-center justify-between gap-4">
-                <p className="text-sm text-slate-700 dark:text-slate-300">
-                  {language === 'en' ? 'Status:' : 'Статус:'}{' '}
-                  <span
-                    className={
-                      e2eActive
-                        ? 'font-medium text-emerald-600 dark:text-emerald-400'
-                        : 'font-medium text-slate-500'
-                    }
-                  >
-                    {e2eActive
-                      ? language === 'en'
-                        ? 'Active'
-                        : 'Активно'
-                      : language === 'en'
-                        ? 'Not initialized (log in again)'
-                        : 'Не инициализировано (войдите снова)'}
-                  </span>
+            <div className="mt-4 space-y-3">
+              <E2EStatusBanner active={e2eActive} />
+              <div className="app-shell-card rounded-2xl p-5">
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  <KeyRound className="h-4 w-4" />
+                  {language === 'en' ? 'End-to-End encryption' : 'End-to-End шифрование'}
+                </h3>
+                <p className="mb-4 text-xs text-slate-500 dark:text-slate-400">
+                  {language === 'en'
+                    ? 'Messages are encrypted on your device. The server cannot read them. Keys are stored locally — losing keys means losing access to encrypted messages.'
+                    : 'Сообщения шифруются на вашем устройстве. Сервер не может их прочитать. Ключи хранятся локально — потеря ключей означает потерю доступа к зашифрованным сообщениям.'}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const pwd = window.prompt(
-                      language === 'en'
-                        ? 'Enter your password to reset E2E keys:'
-                        : 'Введите пароль для сброса E2E-ключей:',
-                    );
-                    if (!pwd) return;
-                    const ok = window.confirm(
-                      language === 'en'
-                        ? 'Generate new key pair? Old encrypted messages will become unreadable.'
-                        : 'Сгенерировать новую пару ключей? Старые зашифрованные сообщения станут нечитаемыми.',
-                    );
-                    if (ok) {
-                      void resetKeys(pwd).then((success) => {
-                        setE2eActive(success && isE2EReady());
-                      });
-                    }
-                  }}
-                  className="shrink-0 rounded-xl border border-slate-300 px-3 py-1.5 text-xs text-slate-600 transition hover:border-slate-400 dark:border-slate-600 dark:text-slate-400"
-                >
-                  {language === 'en' ? 'Reset keys' : 'Сбросить ключи'}
-                </button>
+                <div className="flex items-center justify-between gap-4">
+                  <p className="text-sm text-slate-700 dark:text-slate-300">
+                    {language === 'en' ? 'Status:' : 'Статус:'}{' '}
+                    <span
+                      className={
+                        e2eActive
+                          ? 'font-medium text-emerald-600 dark:text-emerald-400'
+                          : 'font-medium text-slate-500'
+                      }
+                    >
+                      {e2eActive
+                        ? language === 'en'
+                          ? 'Active'
+                          : 'Активно'
+                        : language === 'en'
+                          ? 'Not initialized (log in again)'
+                          : 'Не инициализировано (войдите снова)'}
+                    </span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetPassword('');
+                      setResetError('');
+                      setIsResetModalOpen(true);
+                    }}
+                    className="shrink-0 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200 transition hover:bg-amber-500/20"
+                  >
+                    {language === 'en' ? 'Reset keys' : 'Сбросить ключи'}
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -501,6 +588,23 @@ export default function SettingsPage() {
               </div>
             )}
           </div>
+
+          <PrivacyPanel
+            ghostMode={ghostMode}
+            hideEmail={hideEmail}
+            username={username}
+            saving={privacySaving}
+            onGhostModeChange={(value) => {
+              setGhostMode(value);
+              void savePrivacy({ ghostMode: value });
+            }}
+            onHideEmailChange={(value) => {
+              setHideEmail(value);
+              void savePrivacy({ hideEmail: value });
+            }}
+            onUsernameChange={setUsername}
+            onSaveUsername={() => void savePrivacy({ username: username.trim() || null })}
+          />
 
           <section className="app-shell-card rounded-[24px] p-6 dark:border-slate-700/60">
             <h2 className="mb-3 text-lg font-semibold text-slate-950 dark:text-white">
@@ -755,7 +859,7 @@ export default function SettingsPage() {
             aria-label={language === 'en' ? 'Close sessions modal' : 'Закрыть окно активных сессий'}
             onClick={() => setIsSessionsModalOpen(false)}
           />
-          <section className="app-shell-card relative z-10 w-full max-w-2xl rounded-[28px] p-6">
+          <section className="app-shell-card relative z-10 flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-[28px] p-6">
             <div className="mb-5 flex items-center justify-between gap-3">
               <h2 className="text-xl font-semibold text-slate-950 dark:text-white">{language === 'en' ? 'Active Sessions' : 'Активные сессии'}</h2>
               <button
@@ -766,22 +870,90 @@ export default function SettingsPage() {
                 {language === 'en' ? 'Close' : 'Закрыть'}
               </button>
             </div>
-            <div className="app-shell-muted rounded-xl px-4 py-4">
-              <div className="text-sm font-medium text-slate-900 dark:text-slate-100">{language === 'en' ? 'Current browser session' : 'Текущая сессия браузера'}</div>
-              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {language === 'en'
-                  ? '1 active device is connected with your current account token.'
-                  : '1 активное устройство подключено с текущим токеном аккаунта.'}
+            {sessionsLoading ? (
+              <p className="text-sm text-slate-500">{language === 'en' ? 'Loading sessions...' : 'Загрузка сессий...'}</p>
+            ) : sessions.length === 0 ? (
+              <p className="text-sm text-slate-500">{language === 'en' ? 'No active sessions found.' : 'Активные сессии не найдены.'}</p>
+            ) : (
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+                {sessions.map((session) => (
+                  <div key={session.id} className="app-shell-muted flex items-start justify-between gap-3 rounded-xl px-4 py-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                        {session.current
+                          ? language === 'en' ? 'Current session' : 'Текущая сессия'
+                          : language === 'en' ? 'Other device' : 'Другое устройство'}
+                      </div>
+                      <div className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">
+                        {session.userAgent || (language === 'en' ? 'Unknown device' : 'Неизвестное устройство')}
+                      </div>
+                      <div className="mt-1 text-[11px] text-slate-500">
+                        {session.ipAddress || '—'} · {new Date(session.createdAt).toLocaleString(language === 'en' ? 'en-US' : 'ru-RU')}
+                      </div>
+                    </div>
+                    {session.current ? (
+                      <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-300">
+                        {language === 'en' ? 'Active' : 'Активно'}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={revokingSessionId === session.id}
+                        onClick={() => void revokeSession(session.id)}
+                        className="rounded-xl border border-rose-500/30 px-3 py-1.5 text-xs text-rose-300 hover:bg-rose-500/10 disabled:opacity-50"
+                      >
+                        {language === 'en' ? 'Revoke' : 'Отозвать'}
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
-            </div>
-            <div className="app-shell-muted mt-4 flex items-center justify-between rounded-xl px-4 py-3">
-              <div>
-                <div className="text-sm font-medium text-slate-900 dark:text-slate-200">{language === 'en' ? 'Connected devices' : 'Подключённые устройства'}</div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">{language === 'en' ? '1 device connected' : '1 устройство подключено'}</div>
-              </div>
-              <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-300">
-                {language === 'en' ? 'Active' : 'Активно'}
-              </span>
+            )}
+            {sessions.some((session) => !session.current) && (
+              <button
+                type="button"
+                onClick={() => void revokeOtherSessions()}
+                className="mt-4 w-full rounded-xl border border-rose-500/30 px-4 py-2 text-sm text-rose-300 hover:bg-rose-500/10"
+              >
+                {language === 'en' ? 'Revoke all other sessions' : 'Отозвать все остальные сессии'}
+              </button>
+            )}
+          </section>
+        </div>
+      )}
+
+      {isResetModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6">
+          <button
+            type="button"
+            className="absolute inset-0 bg-slate-950/70 backdrop-blur-sm"
+            aria-label={language === 'en' ? 'Close reset warning' : 'Закрыть предупреждение'}
+            onClick={() => setIsResetModalOpen(false)}
+          />
+          <section className="app-modal-card relative z-10 w-full max-w-md rounded-[28px] p-6">
+            <h2 className="text-xl font-semibold text-slate-950 dark:text-white">
+              {language === 'en' ? 'Reset encryption keys?' : 'Сбросить ключи шифрования?'}
+            </h2>
+            <p className="mt-3 text-sm leading-6 text-amber-200">
+              {language === 'en'
+                ? 'This generates a new key pair. Previously encrypted messages will become unreadable on this account.'
+                : 'Будет создана новая пара ключей. Ранее зашифрованные сообщения станут недоступны для чтения.'}
+            </p>
+            <input
+              type="password"
+              value={resetPassword}
+              onChange={(e) => setResetPassword(e.target.value)}
+              placeholder={language === 'en' ? 'Current password' : 'Текущий пароль'}
+              className="app-input mt-4 rounded-xl px-4 py-3 text-sm outline-none"
+            />
+            {resetError && <p className="mt-2 text-sm text-rose-300">{resetError}</p>}
+            <div className="mt-5 flex gap-2">
+              <Button type="button" variant="secondary" onClick={() => setIsResetModalOpen(false)}>
+                {language === 'en' ? 'Cancel' : 'Отмена'}
+              </Button>
+              <Button type="button" variant="danger" loading={resettingKeys} onClick={() => void confirmResetKeys()}>
+                {language === 'en' ? 'Reset keys' : 'Сбросить ключи'}
+              </Button>
             </div>
           </section>
         </div>

@@ -8,15 +8,26 @@ export type MeResult = {
   id: string;
   email: string;
   name: string | null;
+  username: string | null;
   avatarUrl: string | null;
   createdAt: Date;
   isVerified: boolean;
   isAdmin: boolean;
+  ghostMode: boolean;
+  hideEmail: boolean;
+  totpEnabled: boolean;
 };
 
 export type UpdateMeDto = {
   name?: string | null;
   avatarUrl?: string | null;
+  username?: string | null;
+};
+
+export type PrivacyDto = {
+  ghostMode?: boolean;
+  hideEmail?: boolean;
+  username?: string | null;
 };
 
 @Injectable()
@@ -33,10 +44,14 @@ export class UsersService {
         id: true,
         email: true,
         name: true,
+        username: true,
         avatarUrl: true,
         createdAt: true,
         isVerified: true,
         isAdmin: true,
+        ghostMode: true,
+        hideEmail: true,
+        totpEnabled: true,
       },
     });
     if (!u) throw new BadRequestException('User not found');
@@ -56,15 +71,65 @@ export class UsersService {
       if (dto.name.length > 50) throw new BadRequestException('name too long');
       dto.name = dto.name.trim();
     }
+    if (dto.username !== undefined && dto.username !== null) {
+      dto.username = this.normalizeUsername(dto.username);
+    }
 
     return this.prisma.user.update({
       where: { id: userId },
       data: {
         name: dto.name != null ? dto.name : undefined,
         avatarUrl: dto.avatarUrl !== undefined ? dto.avatarUrl : undefined,
+        username: dto.username !== undefined ? dto.username : undefined,
       },
-      select: { id: true, email: true, name: true, avatarUrl: true },
+      select: { id: true, email: true, name: true, username: true, avatarUrl: true },
     });
+  }
+
+  private normalizeUsername(value: string): string {
+    const username = value.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,24}$/.test(username)) {
+      throw new BadRequestException('Username: 3–24 символа, латиница, цифры и _');
+    }
+    return username;
+  }
+
+  async updatePrivacy(userId: string, dto: PrivacyDto) {
+    const data: { ghostMode?: boolean; hideEmail?: boolean; username?: string | null } = {};
+    if (typeof dto.ghostMode === 'boolean') data.ghostMode = dto.ghostMode;
+    if (typeof dto.hideEmail === 'boolean') data.hideEmail = dto.hideEmail;
+    if (dto.username !== undefined) {
+      data.username = dto.username === null || dto.username === '' ? null : this.normalizeUsername(dto.username);
+    }
+
+    try {
+      const updated = await this.prisma.user.update({
+        where: { id: userId },
+        data,
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          username: true,
+          avatarUrl: true,
+          ghostMode: true,
+          hideEmail: true,
+        },
+      });
+      await this.audit
+        .log({
+          userId,
+          action: 'PRIVACY_UPDATED',
+          severity: 'LOW',
+          metadata: { ghostMode: updated.ghostMode, hideEmail: updated.hideEmail },
+        })
+        .catch(() => {});
+      return updated;
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      if (code === 'P2002') throw new BadRequestException('Этот username уже занят');
+      throw err;
+    }
   }
 
   async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {

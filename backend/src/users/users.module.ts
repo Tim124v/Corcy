@@ -5,9 +5,10 @@ import { UsersService } from './users.service.js';
 import { MessagesModule } from '../messages/messages.module.js';
 import { AuditLogService } from '../security/audit-log.service.js';
 import { PushService } from '../auth/push.service.js';
+import { ChatModule } from '../chat/chat.module.js';
 
 @Module({
-  imports: [AuthModule, forwardRef(() => MessagesModule)],
+  imports: [AuthModule, ChatModule, forwardRef(() => MessagesModule)],
   controllers: [UsersController],
   providers: [UsersService, AuditLogService, PushService],
   exports: [UsersService, PushService],

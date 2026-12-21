@@ -13,6 +13,10 @@ import { StatisticsPanel } from '../../components/profile/StatisticsPanel';
 import { setStoredUserAvatar, useCurrentUserAvatar } from '../../hooks/use-current-user-avatar';
 import { EditProfilePanel } from '../../components/profile/EditProfilePanel';
 import { Button } from '../../components/ui/Button';
+import { restoreE2ESession, useE2E } from '../../hooks/use-e2e';
+import { E2EStatusBanner } from '../../components/security/E2EStatusBanner';
+import { PrivacyPanel } from '../../components/profile/PrivacyPanel';
+import { contactHandle } from '../../lib/identity';
 
 const initials = (name?: string | null, email?: string) => {
   if (name && name.trim()) {
@@ -69,6 +73,12 @@ export default function ProfilePage() {
   const [messagesCount, setMessagesCount] = useState(0);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [plan, setPlan] = useState<string>(user?.plan ?? 'FREE');
+  const { isE2EReady } = useE2E(user?.id);
+  const [e2eActive, setE2eActive] = useState(false);
+  const [ghostMode, setGhostMode] = useState(Boolean(user?.ghostMode));
+  const [hideEmail, setHideEmail] = useState(Boolean(user?.hideEmail));
+  const [username, setUsername] = useState(user?.username ?? '');
+  const [privacySaving, setPrivacySaving] = useState(false);
   const [accountStatus, setAccountStatus] = useState<'online' | 'offline'>('online');
   const [showProfileEdit, setShowProfileEdit] = useState(false);
   /** Локальный черновик: data URL (новое фото), 'remove' (удалить), null (без изменений) */
@@ -93,7 +103,7 @@ export default function ProfilePage() {
 
     try {
       const [me, roomsList, connectionsList, invitesList, planInfo] = await Promise.all([
-        api<UserProfile>('/users/me'),
+        api<UserProfile & { username?: string | null; ghostMode?: boolean; hideEmail?: boolean }>('/users/me'),
         api<Room[]>('/rooms').catch(() => []),
         api<Connection[]>('/connections').catch(() => []),
         api<InviteItem[]>('/connections/invites').catch(() => []),
@@ -103,6 +113,9 @@ export default function ProfilePage() {
       setName(me.name ?? '');
       setUserProfile(me);
       setPlan(planInfo.plan || 'FREE');
+      setUsername(me.username ?? '');
+      setGhostMode(Boolean(me.ghostMode));
+      setHideEmail(Boolean(me.hideEmail));
       setRooms(roomsList);
       setConnections(connectionsList);
       setInvites(invitesList);
@@ -143,6 +156,36 @@ export default function ProfilePage() {
     }
     void loadProfileData();
   }, [accessToken, router, user]);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setE2eActive(false);
+      return;
+    }
+    restoreE2ESession(user.id);
+    setE2eActive(isE2EReady());
+  }, [user?.id, isE2EReady]);
+
+  const savePrivacy = async (patch: { ghostMode?: boolean; hideEmail?: boolean; username?: string | null }) => {
+    if (!accessToken || !user) return;
+    setPrivacySaving(true);
+    try {
+      const updated = await api<{
+        ghostMode: boolean;
+        hideEmail: boolean;
+        username: string | null;
+      }>('/users/me/privacy', {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      setGhostMode(updated.ghostMode);
+      setHideEmail(updated.hideEmail);
+      setUsername(updated.username ?? '');
+      setAuth({ ...user, ghostMode: updated.ghostMode, hideEmail: updated.hideEmail, username: updated.username }, accessToken);
+    } finally {
+      setPrivacySaving(false);
+    }
+  };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -229,13 +272,15 @@ export default function ProfilePage() {
         </header>
 
         <div className="space-y-6">
+          <E2EStatusBanner active={e2eActive} />
           <div className="grid gap-6 xl:grid-cols-[1.4fr,0.78fr]">
             <ProfileHeader
-              user={{ ...user, plan }}
+              user={{ ...user, plan, hideEmail, username }}
               avatarUrl={profilePhoto}
               roomsCreated={rooms.length}
               members={participantsCount}
               messagesSent={messagesCount}
+              e2eActive={e2eActive}
               onEditProfile={() => setShowProfileEdit(true)}
               onSettingsClick={() => router.push('/settings')}
               onShareClick={() => navigator.clipboard?.writeText(typeof window !== 'undefined' ? `${window.location.origin}/profile` : '')}
@@ -244,6 +289,7 @@ export default function ProfilePage() {
               onThemeToggle={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
               onRefresh={() => void loadProfileData()}
               status={accountStatus}
+              ghostMode={ghostMode}
               onStatusChange={updateAccountStatus}
             />
           </div>
@@ -309,6 +355,23 @@ export default function ProfilePage() {
             </div>
           </section>
 
+          <PrivacyPanel
+            ghostMode={ghostMode}
+            hideEmail={hideEmail}
+            username={username}
+            saving={privacySaving}
+            onGhostModeChange={(value) => {
+              setGhostMode(value);
+              void savePrivacy({ ghostMode: value });
+            }}
+            onHideEmailChange={(value) => {
+              setHideEmail(value);
+              void savePrivacy({ hideEmail: value });
+            }}
+            onUsernameChange={setUsername}
+            onSaveUsername={() => void savePrivacy({ username: username.trim() || null })}
+          />
+
           <div>
             <StatisticsPanel
               rooms={rooms.length}
@@ -323,8 +386,19 @@ export default function ProfilePage() {
               <h2 className="mb-4 text-lg font-semibold text-slate-950 dark:text-white">{language === 'en' ? 'Account Overview' : 'Обзор аккаунта'}</h2>
               <div className="space-y-3">
                 <div className="app-shell-muted rounded-xl px-4 py-3">
-                  <div className="text-xs uppercase tracking-[0.18em] text-slate-500 dark:text-slate-500">Аккаунт</div>
-                  <div className="mt-2 text-sm text-slate-800 dark:text-slate-200">{user.email}</div>
+                  <div className="text-xs uppercase tracking-[0.18em] text-slate-500 dark:text-slate-500">
+                    {language === 'en' ? 'Account' : 'Аккаунт'}
+                  </div>
+                  <div className="mt-2 text-sm text-slate-800 dark:text-slate-200">
+                    {hideEmail
+                      ? `@${contactHandle({ username, email: user.email, name: user.name })}`
+                      : user.email}
+                  </div>
+                  {hideEmail && (
+                    <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      {language === 'en' ? 'Email is hidden from contacts' : 'Email скрыт от контактов'}
+                    </div>
+                  )}
                   <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                     {userProfile?.createdAt
                       ? language === 'en'

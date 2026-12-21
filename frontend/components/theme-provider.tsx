@@ -10,15 +10,14 @@ type ThemeContextValue = {
   setTheme: (theme: Theme) => void;
 };
 
-const ThemeContext = createContext<ThemeContextValue>({ theme: 'light', toggle: () => {}, setTheme: () => {} });
+const ThemeContext = createContext<ThemeContextValue>({ theme: 'dark', toggle: () => {}, setTheme: () => {} });
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>('light');
+  const [theme, setTheme] = useState<Theme>('dark');
 
   useEffect(() => {
     const stored = (typeof window !== 'undefined' && (localStorage.getItem('theme') as Theme | null)) || null;
-    const prefersDark = typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const next = stored || (prefersDark ? 'dark' : 'light');
+    const next = stored || 'dark';
     setTheme(next);
     document.documentElement.classList.toggle('dark', next === 'dark');
   }, []);

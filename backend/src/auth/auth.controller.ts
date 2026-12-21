@@ -1,14 +1,17 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Post,
   Query,
   Req,
   Res,
   HttpCode,
+  Param,
   UnauthorizedException,
   UseGuards,
+  NotFoundException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { createHash } from 'crypto';
@@ -85,7 +88,7 @@ export class AuthController {
       },
       include: {
         fromUser: {
-          select: { name: true, email: true, avatarUrl: true },
+          select: { name: true, email: true, avatarUrl: true, username: true, hideEmail: true },
         },
       },
     });
@@ -103,7 +106,8 @@ export class AuthController {
       ok: true,
       fromUser: {
         name: invite.fromUser.name,
-        email: invite.fromUser.email,
+        email: invite.fromUser.hideEmail ? '' : invite.fromUser.email,
+        username: invite.fromUser.username,
         avatarUrl: invite.fromUser.avatarUrl,
       },
     };
@@ -230,7 +234,7 @@ export class AuthController {
       const user = stored
         ? await this.prisma.user.findUnique({
             where: { id: stored.userId },
-            select: { id: true, email: true, name: true, avatarUrl: true, isAdmin: true },
+            select: { id: true, email: true, name: true, avatarUrl: true, isAdmin: true, isBlocked: true },
           })
         : null;
 
@@ -241,15 +245,59 @@ export class AuthController {
       }
 
       if (!user) return { ok: false, error: 'User not found' };
+      if (user.isBlocked) return { ok: false, error: 'This account is blocked' };
+      const { isBlocked: _blocked, ...safeUser } = user;
       return {
         ok: true,
         accessToken: pair.accessToken,
-        user,
+        user: safeUser,
         ...(mobile ? { refreshToken: pair.refreshToken } : {}),
       };
     } catch {
       return { ok: false, error: 'Invalid or expired refresh token' };
     }
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('sessions')
+  async listSessions(@Req() req: Request, @ReqUser() user: { id: string }) {
+    const raw = typeof req.cookies?.[REFRESH_COOKIE_NAME] === 'string' ? req.cookies[REFRESH_COOKIE_NAME] : undefined;
+    const sessions = await this.tokens.listSessions(user.id, raw);
+    return { sessions };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('sessions/:id')
+  async revokeSession(
+    @Req() req: Request,
+    @ReqUser() user: { id: string },
+    @Param('id') id: string,
+  ) {
+    const ok = await this.tokens.revokeSession(user.id, id);
+    if (!ok) throw new NotFoundException('Сессия не найдена');
+    await this.audit.log({
+      userId: user.id,
+      action: 'SESSION_REVOKED',
+      ...clientMeta(req),
+      severity: 'MEDIUM',
+      metadata: { sessionId: id },
+    });
+    return { ok: true };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('sessions/revoke-others')
+  async revokeOtherSessions(@Req() req: Request, @ReqUser() user: { id: string }) {
+    const raw = typeof req.cookies?.[REFRESH_COOKIE_NAME] === 'string' ? req.cookies[REFRESH_COOKIE_NAME] : undefined;
+    const revoked = await this.tokens.revokeOtherSessions(user.id, raw);
+    await this.audit.log({
+      userId: user.id,
+      action: 'SESSIONS_REVOKED_OTHERS',
+      ...clientMeta(req),
+      severity: 'MEDIUM',
+      metadata: { revoked },
+    });
+    return { ok: true, revoked };
   }
 
   @UseGuards(JwtAuthGuard)

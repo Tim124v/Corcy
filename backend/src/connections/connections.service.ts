@@ -7,6 +7,7 @@ import { InviteTokenUtil } from '../invites/invite-security.util.js';
 import type { CreateInviteDto } from '../auth/auth.schemas.js';
 import { inviteEmailHtml, inviteEmailText } from '../auth/email-templates.js';
 import { PlanGuardService } from '../common/plan-guard.service.js';
+import { PUBLIC_USER_SELECT, toPublicUser } from '../users/public-user.js';
 
 const MAX_ACTIVE_INVITES = 10;
 
@@ -26,8 +27,8 @@ export class ConnectionsService {
         OR: [{ userIdA: userId }, { userIdB: userId }],
       },
       include: {
-        userA: { select: { id: true, email: true, name: true, avatarUrl: true } },
-        userB: { select: { id: true, email: true, name: true, avatarUrl: true } },
+        userA: { select: PUBLIC_USER_SELECT },
+        userB: { select: PUBLIC_USER_SELECT },
       },
       orderBy: { createdAt: 'desc' },
       take: take + 1,
@@ -41,7 +42,7 @@ export class ConnectionsService {
 
     const items = connections.map((c: (typeof connections)[number]) => ({
       id: c.id,
-      user: c.userIdA === userId ? c.userB : c.userA,
+      user: toPublicUser(c.userIdA === userId ? c.userB : c.userA),
     }));
 
     return { items, hasMore, nextCursor: nextCursor ?? null };
@@ -117,11 +118,11 @@ export class ConnectionsService {
     const list = await this.prisma.connectionRequest.findMany({
       where: { toUserId: userId, status: 'pending' },
       orderBy: { createdAt: 'desc' },
-      include: { fromUser: { select: { id: true, email: true, name: true, avatarUrl: true } } },
+      include: { fromUser: { select: PUBLIC_USER_SELECT } },
     });
     return list.map((r: (typeof list)[number]) => ({
       id: r.id,
-      fromUser: r.fromUser,
+      fromUser: toPublicUser(r.fromUser),
       createdAt: r.createdAt,
     }));
   }
@@ -129,7 +130,7 @@ export class ConnectionsService {
   async acceptRequest(userId: string, requestId: string) {
     const req = await this.prisma.connectionRequest.findUnique({
       where: { id: requestId },
-      include: { fromUser: { select: { id: true, email: true, name: true, avatarUrl: true } } },
+      include: { fromUser: { select: PUBLIC_USER_SELECT } },
     });
     if (!req) throw new NotFoundException('Заявка не найдена');
     if (req.toUserId !== userId) throw new ForbiddenException('Нет доступа');
@@ -213,7 +214,7 @@ export class ConnectionsService {
         tokenHash,
         expiresAt,
         toEmail: opts?.toEmail ?? null,
-        maxUses: opts?.maxUses ?? null,
+        maxUses: opts?.maxUses ?? 1,
         usedCount: 0,
         isActive: true,
       },
@@ -336,10 +337,12 @@ export class ConnectionsService {
     });
     return invites.map((inv: (typeof invites)[number]) => {
       const legacyLink: string | null = null;
+      const maxUses = inv.maxUses ?? 1;
       let status: 'active' | 'used' | 'expired' | 'revoked';
-      if (!inv.isActive && !inv.usedAt) status = 'revoked';
-      else if (inv.usedAt) status = 'used';
+      if (!inv.isActive && inv.usedCount === 0) status = 'revoked';
+      else if (inv.usedCount >= maxUses) status = 'used';
       else if (inv.expiresAt < new Date()) status = 'expired';
+      else if (!inv.isActive) status = 'revoked';
       else status = 'active';
       return {
         id: inv.id,
@@ -348,6 +351,8 @@ export class ConnectionsService {
         expiresAt: inv.expiresAt,
         usedAt: inv.usedAt,
         usedById: inv.usedById,
+        usedCount: inv.usedCount,
+        maxUses,
         status,
         link: legacyLink,
       };
@@ -396,10 +401,7 @@ export class ConnectionsService {
       include: {
         fromUser: {
           select: {
-            id: true,
-            name: true,
-            email: true,
-            avatarUrl: true,
+            ...PUBLIC_USER_SELECT,
             createdAt: true,
           },
         },
@@ -425,9 +427,7 @@ export class ConnectionsService {
         id: invite.id,
         expiresAt: invite.expiresAt,
         fromUser: {
-          name: invite.fromUser.name,
-          email: invite.fromUser.email,
-          avatarUrl: invite.fromUser.avatarUrl,
+          ...toPublicUser(invite.fromUser),
           memberSince: invite.fromUser.createdAt,
         },
       },
@@ -440,7 +440,7 @@ export class ConnectionsService {
       where: {
         AND: [{ tokenHash: h }, { isActive: true }],
       },
-      include: { fromUser: { select: { id: true, email: true, name: true, avatarUrl: true } } },
+      include: { fromUser: { select: PUBLIC_USER_SELECT } },
     });
 
     if (!invite) {
@@ -517,12 +517,7 @@ export class ConnectionsService {
 
     return {
       ok: true,
-      contact: {
-        id: invite.fromUser.id,
-        email: invite.fromUser.email,
-        name: invite.fromUser.name,
-        avatarUrl: invite.fromUser.avatarUrl,
-      },
+      contact: toPublicUser(invite.fromUser),
     };
   }
 }

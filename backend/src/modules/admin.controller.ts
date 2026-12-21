@@ -80,8 +80,9 @@ export class AdminController {
         plan: true,
         isVerified: true,
         isAdmin: true,
+        isBlocked: true,
         createdAt: true,
-        _count: { select: { connectionsA: true, sentMessages: true } },
+        _count: { select: { connectionsA: true, sentMessages: true, refreshTokens: true } },
       },
       orderBy: { createdAt: 'desc' },
       take: take + 1,
@@ -95,6 +96,98 @@ export class AdminController {
       users,
       hasMore,
       nextCursor: hasMore ? (users[users.length - 1]?.id ?? null) : null,
+    };
+  }
+
+  @Get('users/:id')
+  async getUser(@Param('id') id: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        username: true,
+        plan: true,
+        isVerified: true,
+        isAdmin: true,
+        isBlocked: true,
+        ghostMode: true,
+        hideEmail: true,
+        totpEnabled: true,
+        createdAt: true,
+        _count: { select: { connectionsA: true, sentMessages: true, refreshTokens: true } },
+      },
+    });
+    if (!user) return { ok: false, error: 'Пользователь не найден' };
+
+    const [sessions, recentLogins] = await Promise.all([
+      this.prisma.refreshToken.findMany({
+        where: { userId: id, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+        select: { id: true, ipAddress: true, userAgent: true, createdAt: true, expiresAt: true },
+      }),
+      this.prisma.auditLog.findMany({
+        where: { userId: id, action: { in: ['USER_LOGIN', 'LOGIN_2FA_SUCCESS', 'LOGIN_FAILED'] } },
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+        select: { id: true, action: true, ipAddress: true, createdAt: true, severity: true },
+      }),
+    ]);
+
+    return { ok: true, user, sessions, recentLogins };
+  }
+
+  @Patch('users/:id/block')
+  async setUserBlocked(
+    @Param('id') id: string,
+    @Body() body: { blocked?: boolean },
+    @ReqUser() admin: { id: string },
+  ) {
+    if (id === admin.id) return { ok: false, error: 'Нельзя заблокировать собственный аккаунт' };
+    const user = await this.prisma.user.findUnique({ where: { id }, select: { id: true, isAdmin: true } });
+    if (!user) return { ok: false, error: 'Пользователь не найден' };
+    if (user.isAdmin) return { ok: false, error: 'Нельзя заблокировать администратора' };
+
+    const blocked = Boolean(body.blocked);
+    await this.prisma.user.update({ where: { id }, data: { isBlocked: blocked } });
+    if (blocked) {
+      await this.prisma.refreshToken.deleteMany({ where: { userId: id } });
+    }
+
+    await this.audit.log({
+      userId: admin.id,
+      action: blocked ? 'ADMIN_USER_BLOCKED' : 'ADMIN_USER_UNBLOCKED',
+      severity: 'HIGH',
+      metadata: { targetUserId: id },
+    });
+
+    return { ok: true, blocked };
+  }
+
+  @Get('security-stats')
+  async getSecurityStats() {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const [activeSessions, blockedUsers, twoFactorUsers, failedLogins, recentLogins] = await Promise.all([
+      this.prisma.refreshToken.count({ where: { expiresAt: { gt: new Date() } } }),
+      this.prisma.user.count({ where: { isBlocked: true } }),
+      this.prisma.user.count({ where: { totpEnabled: true } }),
+      this.prisma.auditLog.count({ where: { action: 'LOGIN_FAILED', createdAt: { gte: since } } }),
+      this.prisma.auditLog.findMany({
+        where: { action: { in: ['USER_LOGIN', 'LOGIN_2FA_SUCCESS'] } },
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+        select: { id: true, userId: true, action: true, ipAddress: true, createdAt: true },
+      }),
+    ]);
+
+    return {
+      activeSessions,
+      blockedUsers,
+      twoFactorUsers,
+      failedLogins24h: failedLogins,
+      recentLogins,
     };
   }
 

@@ -102,12 +102,12 @@ export function Sidebar({ isOpen = true, onClose }: SidebarProps) {
       )}
 
       <aside
-        className={`
+          className={`
           fixed left-0 top-0 z-50 flex h-full w-[280px] flex-col
-          border-r border-slate-200 bg-gradient-to-b from-white to-slate-50
+          border-r border-slate-200/70 bg-white/75 backdrop-blur-xl
           shadow-[4px_0_24px_-4px_rgba(148,163,184,0.22)]
           transition-transform duration-300 ease-in-out
-          dark:border-slate-700/50 dark:bg-gradient-to-b dark:from-slate-900 dark:to-slate-950 dark:shadow-[4px_0_24px_-4px_rgba(0,0,0,0.3)]
+          dark:border-white/10 dark:bg-slate-950/70 dark:shadow-[4px_0_24px_-4px_rgba(0,0,0,0.3)]
           lg:translate-x-0
           ${isOpen ? 'translate-x-0' : '-translate-x-full'}
         `}

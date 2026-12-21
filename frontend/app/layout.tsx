@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ru" suppressHydrationWarning className="overflow-x-hidden">
+    <html lang="ru" suppressHydrationWarning className="dark overflow-x-hidden">
       <head>
         <meta
           name="viewport"
@@ -44,7 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           />
         ))}
       </head>
-      <body className="min-h-screen overflow-x-hidden bg-gray-50 text-gray-900 dark:bg-slate-900 dark:text-slate-50">
+      <body className="min-h-screen overflow-x-hidden bg-slate-950 text-slate-50">
         <Providers>{children}</Providers>
       </body>
     </html>

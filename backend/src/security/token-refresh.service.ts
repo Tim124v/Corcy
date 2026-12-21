@@ -91,9 +91,9 @@ export class TokenRefreshService {
     }
     const user = await this.prisma.user.findUnique({
       where: { id: stored.userId },
-      select: { id: true, email: true },
+      select: { id: true, email: true, isBlocked: true },
     });
-    if (!user) throw new UnauthorizedException('Invalid or expired refresh token');
+    if (!user || user.isBlocked) throw new UnauthorizedException('Invalid or expired refresh token');
 
     await this.prisma.refreshToken.delete({ where: { tokenHash } });
     return this.issuePair(user.id, user.email, opts);
@@ -101,5 +101,50 @@ export class TokenRefreshService {
 
   async revokeAllForUser(userId: string): Promise<void> {
     await this.prisma.refreshToken.deleteMany({ where: { userId } });
+  }
+
+  async listSessions(userId: string, currentRawRefresh?: string) {
+    const currentHash = currentRawRefresh
+      ? createHash('sha256').update(currentRawRefresh).digest('hex')
+      : null;
+    const sessions = await this.prisma.refreshToken.findMany({
+      where: { userId, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        ipAddress: true,
+        userAgent: true,
+        createdAt: true,
+        expiresAt: true,
+        tokenHash: true,
+      },
+    });
+    return sessions.map((session) => ({
+      id: session.id,
+      ipAddress: session.ipAddress,
+      userAgent: session.userAgent,
+      createdAt: session.createdAt,
+      expiresAt: session.expiresAt,
+      current: currentHash !== null && session.tokenHash === currentHash,
+    }));
+  }
+
+  async revokeSession(userId: string, sessionId: string): Promise<boolean> {
+    const result = await this.prisma.refreshToken.deleteMany({
+      where: { id: sessionId, userId },
+    });
+    return result.count > 0;
+  }
+
+  async revokeOtherSessions(userId: string, currentRawRefresh?: string): Promise<number> {
+    if (!currentRawRefresh) {
+      const result = await this.prisma.refreshToken.deleteMany({ where: { userId } });
+      return result.count;
+    }
+    const currentHash = createHash('sha256').update(currentRawRefresh).digest('hex');
+    const result = await this.prisma.refreshToken.deleteMany({
+      where: { userId, tokenHash: { not: currentHash } },
+    });
+    return result.count;
   }
 }
