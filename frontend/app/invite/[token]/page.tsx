@@ -183,7 +183,7 @@ export default function InvitePage() {
                       className="w-20 h-20 rounded-full bg-gradient-to-br from-blue-600 to-violet-600
                       flex items-center justify-center ring-2 ring-white/10"
                     >
-                      <img src="/connexy_favicon.svg" alt="Connexy" className="w-10 h-10" />
+                      <img src="/connexy_favicon.svg" alt="Corsy" className="w-10 h-10" />
                     </div>
                   ) : fromUser.avatarUrl ? (
                     <img
@@ -206,13 +206,13 @@ export default function InvitePage() {
                 <div>
                   <h1 className="text-white text-xl font-semibold">
                     {isAdminInvite
-                      ? 'Connexy приглашает тебя'
+                      ? 'Corsy приглашает тебя'
                       : fromUser.name
                         ? `${fromUser.name} приглашает тебя`
                         : 'Тебя приглашают'}
                   </h1>
                   <p className="text-white/50 text-sm mt-1">
-                    присоединиться к приватному чату в Connexy
+                    присоединиться к приватному чату в Corsy
                   </p>
                 </div>
 
@@ -220,7 +220,7 @@ export default function InvitePage() {
                   <div className="flex items-center gap-3">
                     {isAdminInvite ? (
                       <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-600 to-violet-600 flex items-center justify-center">
-                        <img src="/connexy_favicon.svg" alt="Connexy" className="w-5 h-5" />
+                        <img src="/connexy_favicon.svg" alt="Corsy" className="w-5 h-5" />
                       </div>
                     ) : fromUser.avatarUrl ? (
                       <img
@@ -238,7 +238,7 @@ export default function InvitePage() {
                     )}
                     <div>
                       <p className="text-white text-sm font-medium">
-                        {isAdminInvite ? 'Connexy' : (fromUser.name || fromUser.email)}
+                        {isAdminInvite ? 'Corsy' : (fromUser.name || fromUser.email)}
                       </p>
                       <p className="text-white/40 text-xs">
                         {isAdminInvite
@@ -327,7 +327,7 @@ export default function InvitePage() {
           )}
         </div>
 
-        <p className="text-center text-white/20 text-xs mt-6">Connexy · Приватное общение</p>
+        <p className="text-center text-white/20 text-xs mt-6">Corsy · Приватное общение</p>
       </div>
     </main>
   );

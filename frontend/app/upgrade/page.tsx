@@ -149,7 +149,7 @@ export default function UpgradePage() {
         <div className="mb-10 text-center">
           <h1 className="mb-3 text-3xl font-semibold text-slate-950 dark:text-white">Выберите план</h1>
           <p className="mx-auto max-w-md text-slate-500 dark:text-slate-400">
-            Connexy растёт вместе с вами. Начните бесплатно и переходите на следующий уровень когда будете готовы.
+            Corsy растёт вместе с вами. Начните бесплатно и переходите на следующий уровень когда будете готовы.
           </p>
         </div>
 

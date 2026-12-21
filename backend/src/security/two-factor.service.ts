@@ -24,8 +24,8 @@ export class TwoFactorService {
 
   async generateSecret(userId: string, userEmail: string) {
     const secret = speakeasy.generateSecret({
-      issuer: process.env.TOTP_ISSUER || 'Connexy',
-      name: `${process.env.TOTP_ISSUER || 'Connexy'}:${userEmail}`,
+      issuer: process.env.TOTP_ISSUER || 'Corsy',
+      name: `${process.env.TOTP_ISSUER || 'Corsy'}:${userEmail}`,
       length: 32,
     });
 

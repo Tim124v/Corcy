@@ -4,7 +4,14 @@ import { useLanguage } from '../language-provider';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 
-type User = { id: string; email: string; name: string | null };
+type User = { id: string; email: string; name: string | null; plan?: string | null };
+
+function planBadgeLabel(plan: string | null | undefined, language: string): string {
+  const normalized = (plan || 'FREE').toUpperCase();
+  if (normalized === 'PRO') return language === 'en' ? 'Pro' : 'Pro';
+  if (normalized === 'TEAM') return language === 'en' ? 'Team' : 'Team';
+  return language === 'en' ? 'Free' : 'Free';
+}
 
 const initials = (name?: string | null, email?: string) => {
   if (name && name.trim()) {
@@ -104,7 +111,7 @@ export function ProfileHeader({
               <svg className="h-4 w-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 12h8m-8 0 2.5 2.5M8 12 10.5 9.5M4 7h16a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z" />
               </svg>
-              {language === 'en' ? 'Premium Member' : 'Премиум'}
+              {planBadgeLabel(user.plan, language)}
             </span>
           </div>
           <p className="mt-1 text-base text-slate-600 dark:text-slate-300">@{handle}.corsy</p>

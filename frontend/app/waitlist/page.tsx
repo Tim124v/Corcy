@@ -121,7 +121,7 @@ export default function WaitlistPage() {
               {/* Причина */}
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-400">
-                  Why do you need Connexy? <span className="text-slate-600">(optional)</span>
+                  Why do you need Corsy? <span className="text-slate-600">(optional)</span>
                 </label>
                 <textarea
                   value={reason}
@@ -181,7 +181,7 @@ export default function WaitlistPage() {
             </p>
             <div className="rounded-xl border border-violet-500/20 bg-violet-500/8 p-4 mb-6">
               <p className="text-xs text-violet-300/80">
-                🔐 While you wait — Connexy is a private messaging platform with end-to-end encryption. Only the people you choose can reach you.
+                🔐 While you wait — Corsy is a private messaging platform with end-to-end encryption. Only the people you choose can reach you.
               </p>
             </div>
             <button

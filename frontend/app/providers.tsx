@@ -4,6 +4,7 @@ import type React from 'react';
 import { useEffect, useRef, useCallback } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuthStore } from '../store/auth';
+import { restoreE2ESession } from '../hooks/use-e2e';
 import { useIncomingCallStore } from '../store/incoming-call';
 import { useGroupCallNotifStore } from '../store/group-call-notification';
 import { getSocket } from '../store/socket';
@@ -47,11 +48,16 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   const hydrated = useAuthStore((s) => s.hydrated);
   const setAccessToken = useAuthStore((s) => s.setAccessToken);
   const accessToken = useAuthStore((s) => s.accessToken);
+  const userId = useAuthStore((s) => s.user?.id);
   const refreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     void tryRestoreSession();
   }, [tryRestoreSession]);
+
+  useEffect(() => {
+    if (userId) restoreE2ESession(userId);
+  }, [userId]);
 
   // Проактивное обновление access token за 2 минуты до истечения (каждые 13 минут)
   useEffect(() => {
